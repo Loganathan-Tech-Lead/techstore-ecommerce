@@ -1,0 +1,95 @@
+# TechStore Azure Pipeline
+# Phase 1 validates code and can build/push images when Azure variables are configured.
+# AKS deployment is added in Phase 4 after the Azure subscription, ACR and AKS names are confirmed.
+
+trigger:
+  branches:
+    include:
+      - main
+
+pr:
+  branches:
+    include:
+      - main
+
+variables:
+  javaVersion: '21'
+  nodeVersion: '24'
+  # Set these in Azure DevOps variable groups; do not commit secrets.
+  # azureSubscription: ''
+  # containerRegistry: ''
+  # imageRepositoryPrefix: 'techstore'
+
+stages:
+  - stage: Test
+    displayName: Test backend and frontend
+    jobs:
+      - job: Backend
+        pool:
+          vmImage: ubuntu-latest
+        steps:
+          - task: JavaToolInstaller@0
+            inputs:
+              versionSpec: '$(javaVersion)'
+              jdkArchitectureOption: x64
+              jdkSourceOption: PreInstalled
+          - script: ./mvnw -B verify
+            displayName: Maven verify
+
+      - job: Frontend
+        pool:
+          vmImage: ubuntu-latest
+        steps:
+          - task: NodeTool@0
+            inputs:
+              versionSpec: '$(nodeVersion)'
+          - script: |
+              cd frontend
+              npm ci
+              npm run lint
+              npm run typecheck
+              npm run build
+            displayName: Frontend checks
+
+  - stage: BuildImages
+    displayName: Build and push container images
+    dependsOn: Test
+    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'), ne(variables['containerRegistry'], ''))
+    jobs:
+      - job: Docker
+        pool:
+          vmImage: ubuntu-latest
+        steps:
+          - task: Docker@2
+            displayName: Build and push API Gateway
+            inputs:
+              containerRegistry: '$(containerRegistry)'
+              repository: '$(imageRepositoryPrefix)/api-gateway'
+              command: buildAndPush
+              Dockerfile: backend/api-gateway/Dockerfile
+              buildContext: .
+              tags: |
+                $(Build.BuildId)
+                latest
+          - task: Docker@2
+            displayName: Build and push Catalog Service
+            inputs:
+              containerRegistry: '$(containerRegistry)'
+              repository: '$(imageRepositoryPrefix)/catalog-service'
+              command: buildAndPush
+              Dockerfile: backend/catalog-service/Dockerfile
+              buildContext: .
+              tags: |
+                $(Build.BuildId)
+                latest
+          - task: Docker@2
+            displayName: Build and push Customer Service
+            inputs:
+              containerRegistry: '$(containerRegistry)'
+              repository: '$(imageRepositoryPrefix)/customer-service'
+              command: buildAndPush
+              Dockerfile: backend/customer-service/Dockerfile
+              buildContext: .
+              tags: |
+                $(Build.BuildId)
+                latest
