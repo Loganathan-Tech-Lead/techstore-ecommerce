@@ -1,0 +1,40 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: order-service, namespace: techstore, labels: {app: order-service}}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: order-service}}
+  template:
+    metadata: {labels: {app: order-service}}
+    spec:
+      containers:
+        - name: order-service
+          image: __ACR_LOGIN_SERVER__/techstore/order-service:__IMAGE_TAG__
+          imagePullPolicy: IfNotPresent
+          ports: [{containerPort: 8085}]
+          env:
+            - {name: SERVER_PORT, value: "8085"}
+            - {name: JAVA_TOOL_OPTIONS, value: "-XX:MaxRAMPercentage=70"}
+            - {name: SPRING_DATASOURCE_URL, value: "jdbc:postgresql://__POSTGRES_FQDN__:5432/order_db?sslmode=require"}
+            - {name: SPRING_DATASOURCE_USERNAME, valueFrom: {secretKeyRef: {name: techstore-secrets, key: SPRING_DATASOURCE_USERNAME}}}
+            - {name: SPRING_DATASOURCE_PASSWORD, valueFrom: {secretKeyRef: {name: techstore-secrets, key: SPRING_DATASOURCE_PASSWORD}}}
+            - {name: KAFKA_BOOTSTRAP_SERVERS, valueFrom: {configMapKeyRef: {name: techstore-config, key: KAFKA_BOOTSTRAP_SERVERS}}}
+          resources:
+            requests: {cpu: "100m", memory: "256Mi"}
+            limits: {cpu: "500m", memory: "384Mi"}
+          readinessProbe:
+            httpGet: {path: /actuator/health/readiness, port: 8085}
+            initialDelaySeconds: 30
+            periodSeconds: 10
+            failureThreshold: 12
+          livenessProbe:
+            httpGet: {path: /actuator/health/liveness, port: 8085}
+            initialDelaySeconds: 60
+            periodSeconds: 20
+---
+apiVersion: v1
+kind: Service
+metadata: {name: order-service, namespace: techstore, labels: {app: order-service}}
+spec:
+  selector: {app: order-service}
+  ports: [{port: 8085, targetPort: 8085}]

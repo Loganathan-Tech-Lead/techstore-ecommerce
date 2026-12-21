@@ -1,0 +1,116 @@
+name: techstore-aspire
+
+# TechStore Phase 2 split-host: ASPIRE side (user-facing services).
+# Run this file ONLY on the Aspire (3.5 GiB RAM), AFTER Sony side is up:
+#   ./scripts/run-aspire-phase2.sh
+# Sony side is docker-compose.sony.yml. Full guide:
+#   docs/split-host-aspire-sony.md
+#
+# Required in .env on Aspire (see .env.example):
+#   SONY_IP=<Sony current LAN IP, e.g. 192.168.1.87>
+#   POSTGRES_PASSWORD=<same value as Sony .env>
+# Frontend runs separately: cd frontend && npm run dev (localhost:3001)
+
+services:
+  catalog-service:
+    build:
+      context: .
+      dockerfile: backend/catalog-service/Dockerfile
+    environment:
+      SERVER_PORT: 8081
+      SPRING_DATASOURCE_URL: jdbc:postgresql://${SONY_IP:?Set SONY_IP in .env to Sony LAN IP}:5432/catalog_db
+      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-techstore}
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-techstore_local_only}
+    ports:
+      - "8081:8081"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8081/actuator/health | grep -q UP"]
+      interval: 10s
+      timeout: 3s
+      retries: 30
+    mem_limit: 384m
+
+  customer-service:
+    build:
+      context: .
+      dockerfile: backend/customer-service/Dockerfile
+    environment:
+      SERVER_PORT: 8082
+      SPRING_DATASOURCE_URL: jdbc:postgresql://${SONY_IP:?Set SONY_IP in .env to Sony LAN IP}:5432/customer_db
+      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-techstore}
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-techstore_local_only}
+    ports:
+      - "8082:8082"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8082/actuator/health | grep -q UP"]
+      interval: 10s
+      timeout: 3s
+      retries: 30
+    mem_limit: 320m
+
+  cart-service:
+    build:
+      context: .
+      dockerfile: backend/cart-service/Dockerfile
+    environment:
+      SERVER_PORT: 8083
+      SPRING_DATASOURCE_URL: jdbc:postgresql://${SONY_IP:?Set SONY_IP in .env to Sony LAN IP}:5432/cart_db
+      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-techstore}
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-techstore_local_only}
+    ports:
+      - "8083:8083"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8083/actuator/health | grep -q UP"]
+      interval: 10s
+      timeout: 3s
+      retries: 30
+    mem_limit: 320m
+
+  order-service:
+    build:
+      context: .
+      dockerfile: backend/order-service/Dockerfile
+    environment:
+      SERVER_PORT: 8085
+      SPRING_DATASOURCE_URL: jdbc:postgresql://${SONY_IP:?Set SONY_IP in .env to Sony LAN IP}:5432/order_db
+      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-techstore}
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-techstore_local_only}
+      # Kafka EXTERNAL listener on Sony (see docker-compose.sony.yml).
+      KAFKA_BOOTSTRAP_SERVERS: ${SONY_IP:?Set SONY_IP in .env to Sony LAN IP}:9094
+    ports:
+      - "8085:8085"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8085/actuator/health | grep -q UP"]
+      interval: 10s
+      timeout: 3s
+      retries: 30
+    mem_limit: 320m
+
+  api-gateway:
+    build:
+      context: .
+      dockerfile: backend/api-gateway/Dockerfile
+    environment:
+      SERVER_PORT: 8080
+      CATALOG_SERVICE_URL: http://catalog-service:8081
+      CUSTOMER_SERVICE_URL: http://customer-service:8082
+      CART_SERVICE_URL: http://cart-service:8083
+      ORDER_SERVICE_URL: http://order-service:8085
+      # Saga workers live on Sony:
+      INVENTORY_SERVICE_URL: http://${SONY_IP:?Set SONY_IP in .env to Sony LAN IP}:8084
+      PAYMENT_SERVICE_URL: http://${SONY_IP:?Set SONY_IP in .env to Sony LAN IP}:8086
+      NOTIFICATION_SERVICE_URL: http://${SONY_IP:?Set SONY_IP in .env to Sony LAN IP}:8087
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:3000,http://localhost:3001,https://*.netlify.app}
+    ports:
+      - "8080:8080"
+    depends_on:
+      catalog-service:
+        condition: service_healthy
+      customer-service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8080/actuator/health | grep -q UP"]
+      interval: 10s
+      timeout: 3s
+      retries: 30
+    mem_limit: 384m

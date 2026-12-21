@@ -1,48 +1,47 @@
-# TechStore Azure Pipeline
-# Phase 1 validates code and can build/push images when Azure variables are configured.
-# AKS deployment is added in Phase 4 after the Azure subscription, ACR and AKS names are confirmed.
+# TechStore Azure Pipeline - Phase 4
+# Test -> build/push 9 images to ACR -> deploy k8s/ manifests to AKS.
+# Configure in Azure DevOps (nothing secret is committed):
+#   Service connections: Azure Resource Manager (e.g. techstore-azure),
+#                        Docker registry to ACR -> variable containerRegistry
+#   Variable group techstore-azure-vars: containerRegistry, acrName,
+#     aksResourceGroup, aksClusterName, postgresFqdn,
+#     postgresAdminPassword (SECRET, Key Vault link preferred)
+# Guide: docs/azure-deployment.md
 
 trigger:
   branches:
-    include:
-      - main
-
+    include: [main]
 pr:
   branches:
-    include:
-      - main
+    include: [main]
 
 variables:
-  javaVersion: '21'
-  nodeVersion: '24'
-  # Set these in Azure DevOps variable groups; do not commit secrets.
-  # azureSubscription: ''
-  # containerRegistry: ''
-  # imageRepositoryPrefix: 'techstore'
+  - group: techstore-azure-vars
+  - name: javaVersion
+    value: '21'
+  - name: nodeVersion
+    value: '24'
+  - name: azureLocation
+    value: 'indiasouthcentral'
+  - name: imageTag
+    value: '$(Build.BuildId)'
 
 stages:
   - stage: Test
     displayName: Test backend and frontend
     jobs:
       - job: Backend
-        pool:
-          vmImage: ubuntu-latest
+        pool: {vmImage: ubuntu-latest}
         steps:
           - task: JavaToolInstaller@0
-            inputs:
-              versionSpec: '$(javaVersion)'
-              jdkArchitectureOption: x64
-              jdkSourceOption: PreInstalled
+            inputs: {versionSpec: '$(javaVersion)', jdkArchitectureOption: x64, jdkSourceOption: PreInstalled}
           - script: ./mvnw -B verify
             displayName: Maven verify
-
       - job: Frontend
-        pool:
-          vmImage: ubuntu-latest
+        pool: {vmImage: ubuntu-latest}
         steps:
           - task: NodeTool@0
-            inputs:
-              versionSpec: '$(nodeVersion)'
+            inputs: {versionSpec: '$(nodeVersion)'}
           - script: |
               cd frontend
               npm ci
@@ -52,19 +51,18 @@ stages:
             displayName: Frontend checks
 
   - stage: BuildImages
-    displayName: Build and push container images
+    displayName: Build and push images to ACR
     dependsOn: Test
     condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'), ne(variables['containerRegistry'], ''))
     jobs:
       - job: Docker
-        pool:
-          vmImage: ubuntu-latest
+        pool: {vmImage: ubuntu-latest}
         steps:
           - task: Docker@2
-            displayName: Build and push API Gateway
+            displayName: Build and push api-gateway
             inputs:
               containerRegistry: '$(containerRegistry)'
-              repository: '$(imageRepositoryPrefix)/api-gateway'
+              repository: 'techstore/api-gateway'
               command: buildAndPush
               Dockerfile: backend/api-gateway/Dockerfile
               buildContext: .
@@ -72,10 +70,10 @@ stages:
                 $(Build.BuildId)
                 latest
           - task: Docker@2
-            displayName: Build and push Catalog Service
+            displayName: Build and push catalog-service
             inputs:
               containerRegistry: '$(containerRegistry)'
-              repository: '$(imageRepositoryPrefix)/catalog-service'
+              repository: 'techstore/catalog-service'
               command: buildAndPush
               Dockerfile: backend/catalog-service/Dockerfile
               buildContext: .
@@ -83,13 +81,117 @@ stages:
                 $(Build.BuildId)
                 latest
           - task: Docker@2
-            displayName: Build and push Customer Service
+            displayName: Build and push customer-service
             inputs:
               containerRegistry: '$(containerRegistry)'
-              repository: '$(imageRepositoryPrefix)/customer-service'
+              repository: 'techstore/customer-service'
               command: buildAndPush
               Dockerfile: backend/customer-service/Dockerfile
               buildContext: .
               tags: |
                 $(Build.BuildId)
                 latest
+          - task: Docker@2
+            displayName: Build and push cart-service
+            inputs:
+              containerRegistry: '$(containerRegistry)'
+              repository: 'techstore/cart-service'
+              command: buildAndPush
+              Dockerfile: backend/cart-service/Dockerfile
+              buildContext: .
+              tags: |
+                $(Build.BuildId)
+                latest
+          - task: Docker@2
+            displayName: Build and push order-service
+            inputs:
+              containerRegistry: '$(containerRegistry)'
+              repository: 'techstore/order-service'
+              command: buildAndPush
+              Dockerfile: backend/order-service/Dockerfile
+              buildContext: .
+              tags: |
+                $(Build.BuildId)
+                latest
+          - task: Docker@2
+            displayName: Build and push inventory-service
+            inputs:
+              containerRegistry: '$(containerRegistry)'
+              repository: 'techstore/inventory-service'
+              command: buildAndPush
+              Dockerfile: backend/inventory-service/Dockerfile
+              buildContext: .
+              tags: |
+                $(Build.BuildId)
+                latest
+          - task: Docker@2
+            displayName: Build and push payment-service
+            inputs:
+              containerRegistry: '$(containerRegistry)'
+              repository: 'techstore/payment-service'
+              command: buildAndPush
+              Dockerfile: backend/payment-service/Dockerfile
+              buildContext: .
+              tags: |
+                $(Build.BuildId)
+                latest
+          - task: Docker@2
+            displayName: Build and push notification-service
+            inputs:
+              containerRegistry: '$(containerRegistry)'
+              repository: 'techstore/notification-service'
+              command: buildAndPush
+              Dockerfile: backend/notification-service/Dockerfile
+              buildContext: .
+              tags: |
+                $(Build.BuildId)
+                latest
+          - task: Docker@2
+            displayName: Build and push frontend
+            inputs:
+              containerRegistry: '$(containerRegistry)'
+              repository: 'techstore/frontend'
+              command: buildAndPush
+              Dockerfile: frontend/Dockerfile
+              buildContext: frontend
+              arguments: --build-arg NEXT_PUBLIC_TECHSTORE_API_URL=
+              tags: |
+                $(Build.BuildId)
+                latest
+
+  - stage: DeployAKS
+    displayName: Deploy to AKS
+    dependsOn: BuildImages
+    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'), ne(variables['aksClusterName'], ''))
+    jobs:
+      - deployment: Deploy
+        pool: {vmImage: ubuntu-latest}
+        environment: techstore-aks
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - checkout: self
+                - task: AzureCLI@2
+                  displayName: Render manifests and kubectl apply
+                  inputs:
+                    azureSubscription: '$(azureSubscription)'
+                    scriptType: bash
+                    scriptLocation: inlineScript
+                    inlineScript: |
+                      set -euo pipefail
+                      az aks get-credentials -g "$(aksResourceGroup)" -n "$(aksClusterName)" --overwrite-existing
+                      kubectl apply -f k8s/namespace.yaml
+                      kubectl -n techstore create secret generic techstore-secrets \
+                        --from-literal=SPRING_DATASOURCE_USERNAME=techstoreadmin \
+                        --from-literal=SPRING_DATASOURCE_PASSWORD="$(postgresAdminPassword)" \
+                        --dry-run=client -o yaml | kubectl apply -f -
+                      for f in k8s/*.yaml; do
+                        [ "$f" = "k8s/namespace.yaml" ] && continue
+                        [ "$f" = "k8s/secrets.example.yaml" ] && continue
+                        sed -e "s|__ACR_LOGIN_SERVER__|$(acrName).azurecr.io|g" \
+                            -e "s|__IMAGE_TAG__|$(imageTag)|g" \
+                            -e "s|__POSTGRES_FQDN__|$(postgresFqdn)|g" "$f" | kubectl apply -f -
+                      done
+                      kubectl -n techstore rollout status deployment/api-gateway --timeout=300s
+                      kubectl -n techstore get pods,ingress

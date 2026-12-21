@@ -1,0 +1,32 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: frontend, namespace: techstore, labels: {app: frontend}}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: frontend}}
+  template:
+    metadata: {labels: {app: frontend}}
+    spec:
+      containers:
+        - name: frontend
+          image: __ACR_LOGIN_SERVER__/techstore/frontend:__IMAGE_TAG__
+          imagePullPolicy: IfNotPresent
+          ports: [{containerPort: 3000}]
+          env:
+            - {name: TECHSTORE_API_URL, value: "http://api-gateway:8080"}
+            - {name: PORT, value: "3000"}
+            - {name: HOSTNAME, value: "0.0.0.0"}
+          resources:
+            requests: {cpu: "100m", memory: "256Mi"}
+            limits: {cpu: "500m", memory: "512Mi"}
+          readinessProbe:
+            httpGet: {path: /, port: 3000}
+            initialDelaySeconds: 15
+            periodSeconds: 10
+---
+apiVersion: v1
+kind: Service
+metadata: {name: frontend, namespace: techstore, labels: {app: frontend}}
+spec:
+  selector: {app: frontend}
+  ports: [{port: 3000, targetPort: 3000}]

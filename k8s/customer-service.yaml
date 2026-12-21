@@ -1,0 +1,39 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: customer-service, namespace: techstore, labels: {app: customer-service}}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: customer-service}}
+  template:
+    metadata: {labels: {app: customer-service}}
+    spec:
+      containers:
+        - name: customer-service
+          image: __ACR_LOGIN_SERVER__/techstore/customer-service:__IMAGE_TAG__
+          imagePullPolicy: IfNotPresent
+          ports: [{containerPort: 8082}]
+          env:
+            - {name: SERVER_PORT, value: "8082"}
+            - {name: JAVA_TOOL_OPTIONS, value: "-XX:MaxRAMPercentage=70"}
+            - {name: SPRING_DATASOURCE_URL, value: "jdbc:postgresql://__POSTGRES_FQDN__:5432/customer_db?sslmode=require"}
+            - {name: SPRING_DATASOURCE_USERNAME, valueFrom: {secretKeyRef: {name: techstore-secrets, key: SPRING_DATASOURCE_USERNAME}}}
+            - {name: SPRING_DATASOURCE_PASSWORD, valueFrom: {secretKeyRef: {name: techstore-secrets, key: SPRING_DATASOURCE_PASSWORD}}}
+          resources:
+            requests: {cpu: "100m", memory: "256Mi"}
+            limits: {cpu: "500m", memory: "384Mi"}
+          readinessProbe:
+            httpGet: {path: /actuator/health/readiness, port: 8082}
+            initialDelaySeconds: 30
+            periodSeconds: 10
+            failureThreshold: 12
+          livenessProbe:
+            httpGet: {path: /actuator/health/liveness, port: 8082}
+            initialDelaySeconds: 60
+            periodSeconds: 20
+---
+apiVersion: v1
+kind: Service
+metadata: {name: customer-service, namespace: techstore, labels: {app: customer-service}}
+spec:
+  selector: {app: customer-service}
+  ports: [{port: 8082, targetPort: 8082}]

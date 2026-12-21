@@ -20,7 +20,7 @@ export default async function Home({ searchParams }: HomeProps) {
         <div className="mx-auto grid max-w-7xl gap-10 px-4 py-16 sm:px-6 lg:grid-cols-[1.15fr_0.85fr] lg:px-8 lg:py-24">
           <div>
             <span className="inline-flex rounded-full border border-cyan-400/40 bg-cyan-400/10 px-4 py-1.5 text-xs font-black uppercase tracking-[0.2em] text-cyan-300">
-              Phase 1 · Storefront + Catalog API
+              Phase 2 · Checkout + Kafka order saga
             </span>
             <h1 className="mt-6 max-w-3xl text-5xl font-black leading-[0.95] tracking-tight sm:text-6xl lg:text-7xl">
               Electronics for work, play and everything next.

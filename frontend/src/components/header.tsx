@@ -27,6 +27,7 @@ export function Header() {
           <Link href="/?category=laptops" className="hover:text-cyan-300">Laptops</Link>
           <Link href="/?category=audio" className="hover:text-cyan-300">Audio</Link>
           <Link href="/?category=accessories" className="hover:text-cyan-300">Accessories</Link>
+          <Link href="/orders" className="hover:text-cyan-300">My orders</Link>
         </nav>
         <button
           type="button"

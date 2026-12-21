@@ -22,6 +22,11 @@
         <module>backend/api-gateway</module>
         <module>backend/catalog-service</module>
         <module>backend/customer-service</module>
+        <module>backend/cart-service</module>
+        <module>backend/inventory-service</module>
+        <module>backend/order-service</module>
+        <module>backend/payment-service</module>
+        <module>backend/notification-service</module>
     </modules>
 
     <properties>

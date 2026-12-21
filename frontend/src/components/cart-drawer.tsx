@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { Trash2, X } from "lucide-react";
 import { formatPrice } from "@/lib/api";
 import { useCart } from "./cart-provider";
@@ -15,7 +16,7 @@ export function CartDrawer() {
         <div className="flex items-center justify-between border-b p-5">
           <div>
             <h2 className="text-xl font-black text-slate-950">Your cart</h2>
-            <p className="text-sm text-slate-500">Phase 1 preview. Checkout arrives in Phase 2.</p>
+            <p className="text-sm text-slate-500">Demo cart. Checkout uses test payments only.</p>
           </div>
           <button type="button" onClick={() => setOpen(false)} className="rounded-full bg-slate-100 p-2 hover:bg-slate-200">
             <X className="size-5" />
@@ -41,9 +42,19 @@ export function CartDrawer() {
           <div className="mb-4 flex justify-between text-lg font-black">
             <span>Subtotal</span><span>{formatPrice(subtotal)}</span>
           </div>
-          <button type="button" disabled={items.length === 0} className="w-full rounded-full bg-slate-950 py-3 font-bold text-white disabled:cursor-not-allowed disabled:opacity-40">
-            Checkout in Phase 2
-          </button>
+          {items.length === 0 ? (
+            <button type="button" disabled className="w-full rounded-full bg-slate-950 py-3 font-bold text-white opacity-40">
+              Checkout
+            </button>
+          ) : (
+            <Link
+              href="/checkout"
+              onClick={() => setOpen(false)}
+              className="block w-full rounded-full bg-slate-950 py-3 text-center font-bold text-white transition hover:bg-cyan-600"
+            >
+              Go to checkout
+            </Link>
+          )}
           {items.length > 0 && (
             <button type="button" onClick={clear} className="mt-3 w-full text-sm font-semibold text-slate-500 hover:text-rose-600">
               Clear cart

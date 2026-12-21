@@ -4,24 +4,29 @@
 
 TechStore is a learning and portfolio ecommerce platform. It demonstrates production-style architecture without using real customer, payment or business data.
 
-## Phase 1 system
+## Phase 2 system
 
 ```text
-Browser
-  |
-  v
-Next.js storefront (Netlify or Docker)
+Browser (Next.js storefront, checkout, orders)
   |
   v
 Spring Cloud Gateway :8080
-  |-----------------------------|
-  v                             v
-Catalog Service :8081     Customer Service :8082
-  |                             |
-  v                             v
-catalog_db                  customer_db
+  |----------|----------|----------|----------|----------|----------|
+  v          v          v          v          v          v          v
+Catalog    Customer   Cart      Inventory   Order     Payment   Notification
+ :8081      :8082     :8083      :8084      :8085      :8086      :8087
+  |          |          |          |          |          |       (in-memory)
+catalog_db customer_db cart_db inventory_db order_db payment_db
         PostgreSQL container / Azure Database for PostgreSQL
+
+Kafka (order saga events, transactional outbox, idempotent consumers):
+  order.created -> inventory.reserved/rejected -> payment.succeeded/failed
+                -> order.confirmed/cancelled -> notification / stock release
 ```
+
+See [phase2-saga.md](phase2-saga.md) for the sequence, topics and event
+envelope, and [ADR 0003](adr/0003-choreography-saga-outbox.md) for the
+decision record.
 
 ## Service boundaries
 
@@ -30,11 +35,11 @@ catalog_db                  customer_db
 | API Gateway | Routing, CORS, correlation IDs; authentication and rate limiting later | None |
 | Catalog Service | Categories, products, search, pricing display, demo stock | `catalog_db` |
 | Customer Service | Customer profile and addresses; Supabase Auth identity link later | `customer_db` |
-| Cart Service | Phase 2 cart and checkout preparation | Redis/PostgreSQL |
-| Order Service | Phase 2 order lifecycle and saga state | `order_db` |
-| Inventory Service | Phase 2 stock reservation | `inventory_db` |
-| Payment Service | Phase 2 test payment, webhooks, refunds | `payment_db` |
-| Notification Service | Phase 3 email and recap jobs | Notification log |
+| Cart Service | Cart per customer/guest, price snapshots, totals | `cart_db` |
+| Order Service | Order lifecycle (`PENDING/CONFIRMED/CANCELLED`), saga events | `order_db` |
+| Inventory Service | Stock levels, all-or-nothing reservation, release compensation | `inventory_db` |
+| Payment Service | TEST-mode charge stub; provider adapter + webhooks in Phase 3 | `payment_db` |
+| Notification Service | Demo notifications (log + recent list); Resend email in Phase 3 | In-memory ring buffer |
 
 ## Key decisions
 
@@ -42,7 +47,7 @@ catalog_db                  customer_db
 - Spring Boot services expose versioned REST APIs and OpenAPI documentation.
 - Each service owns its database. Services do not read another service's tables.
 - Flyway owns schema changes and demo seed data.
-- Kafka is introduced in Phase 2 with the transactional outbox pattern for order/payment/inventory events.
+- Kafka carries the Phase 2 order saga (choreography) with the transactional outbox pattern and idempotent consumers; see ADR 0003.
 - Supabase is introduced in Phase 3 for authentication; the customer service stores the external auth ID and profile.
 - AKS and Helm are introduced in Phase 4. Azure resources should be scaled down or deleted after portfolio demos to control cost.
 
@@ -51,8 +56,13 @@ catalog_db                  customer_db
 The Aspire development laptop has limited RAM. Docker Compose profiles allow running only the required parts:
 
 - `infra`: PostgreSQL only
-- `backend`: PostgreSQL + gateway + catalog + customer
-- `full`: backend + frontend container
-- `phase2`: Redis + Kafka for later commerce flow
+- `backend`: Phase 1 — PostgreSQL + gateway + catalog + customer
+- `phase2`: Phase 1 + Kafka + cart/inventory/order/payment/notification (no Redis)
+- `cache`: Redis only (optional; Phase 2 does not need it)
+- `full`: phase2 + frontend container
+
+Memory limits: Kafka 640m, each new service 320m (notification 256m),
+JVM `MaxRAMPercentage=70`. On the 3.5 GiB Aspire, stop other heavy apps
+while the full Phase 2 stack runs.
 
 For normal development, run the backend profile in Docker and the frontend with `npm run dev`, or run only one backend service from the IDE while PostgreSQL runs in Docker.

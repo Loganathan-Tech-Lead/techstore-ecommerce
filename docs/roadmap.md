@@ -8,17 +8,19 @@
 - [x] Customer Service with profile and address APIs
 - [x] Docker Compose profiles and Dockerfiles
 - [x] GitHub Actions CI and Azure Pipelines skeleton
-- [ ] Push to GitHub and verify CI
+- [x] Push to GitHub and verify CI (Loganathan-Tech-Lead/techstore-ecommerce, CI green 2026-12-19)
 - [ ] Deploy frontend preview to Netlify
 
 ## Phase 2 — Commerce flow
-- [ ] Cart Service with Redis
-- [ ] Order Service with order state machine
-- [ ] Inventory Service with stock reservation
-- [ ] Payment Service with Stripe test mode and webhook idempotency
-- [ ] Kafka events with transactional outbox
-- [ ] Saga/compensation for payment and inventory failures
-- [ ] Checkout UI and order confirmation
+- [x] Cart Service (PostgreSQL cart per customer/guest; Redis optional via `cache` profile)
+- [x] Order Service with order state machine (`PENDING/CONFIRMED/CANCELLED`)
+- [x] Inventory Service with all-or-nothing stock reservation and release
+- [x] Payment Service TEST stub (provider test mode + webhook idempotency in Phase 3)
+- [x] Kafka events with transactional outbox and idempotent consumers
+- [x] Choreography saga/compensation for payment and inventory failures
+- [x] Checkout UI, orders list/detail with live status polling
+- [x] Notification Service demo sink (log + recent list)
+- [ ] Run Phase 2 on Aspire, smoke test, commit and push (CI green)
 
 ## Phase 3 — Integrations
 - [ ] Supabase Auth and JWT validation
